@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="popup.css">
+  <title>LinkRouter</title>
+</head>
+<body>
+  <header>
+    <img src="images/icon-96.png" alt="" width="32" height="32">
+    <div>
+      <h1>LinkRouter</h1>
+      <p id="site" class="secondary">&nbsp;</p>
+    </div>
+  </header>
+
+  <div id="disabled-banner" class="banner" hidden>LinkRouter is turned off in the app.</div>
+  <div id="error-banner" class="banner warning" hidden>
+    <strong>Can't read your settings.</strong>
+    <span id="error-detail"></span>
+  </div>
+
+  <section class="card">
+    <p id="status-title" class="title">Loading…</p>
+    <p id="status-detail" class="secondary"></p>
+    <button id="open-button" type="button" hidden>Open in app</button>
+  </section>
+
+  <section id="pause-row" class="card row" hidden>
+    <label for="pause-toggle" id="pause-label">Pause on this site</label>
+    <input id="pause-toggle" type="checkbox" role="switch">
+  </section>
+
+  <a id="open-app" class="link" href="linkrouter://">Open LinkRouter</a>
+
+  <script src="popup.js"></script>
+</body>
+</html>

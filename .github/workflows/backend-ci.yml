@@ -1,0 +1,30 @@
+name: Backend and Core
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "extension/**"
+      - "backend/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/backend-ci.yml"
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Builds the core (and validates every catalogue profile), the extension scripts and the API.
+      - run: npm run build
+      - run: npm run typecheck
+      - name: Build the API container
+        run: docker build -f backend/Dockerfile -t linkrouter-api .

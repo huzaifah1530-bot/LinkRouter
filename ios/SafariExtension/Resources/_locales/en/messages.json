@@ -1,0 +1,10 @@
+{
+  "extension_name": {
+    "message": "LinkRouter",
+    "description": "The display name for the extension."
+  },
+  "extension_description": {
+    "message": "Opens links in the apps you choose. Your links are checked on this device and never uploaded.",
+    "description": "Description of what the extension does."
+  }
+}

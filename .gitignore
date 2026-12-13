@@ -1,0 +1,27 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Generated iOS resources (built by `npm run build:ios-resources`, CI does this before xcodebuild)
+ios/Shared/Resources/linkrouter-core.js
+ios/Shared/Resources/linkrouter-sandbox.js
+ios/Shared/Resources/catalogue.json
+ios/SafariExtension/Resources/background.js
+ios/SafariExtension/Resources/content.js
+ios/SafariExtension/Resources/popup.js
+
+# Xcode
+ios/*.xcodeproj/
+ios/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Payload/
+artifacts/
+
+.DS_Store
+Thumbs.db
+shared/catalogue/

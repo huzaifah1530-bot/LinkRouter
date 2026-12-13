@@ -1,0 +1,20 @@
+{
+  "name": "linkrouter",
+  "private": true,
+  "version": "1.0.0",
+  "description": "LinkRouter: route Safari links into the apps you choose.",
+  "workspaces": [
+    "shared",
+    "extension",
+    "backend"
+  ],
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w extension && npm run build -w backend",
+    "build:ios-resources": "npm run build -w shared && npm run build -w extension",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w extension && npm run typecheck -w backend",
+    "icons": "node tools/generate-icons.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

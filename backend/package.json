@@ -1,0 +1,32 @@
+{
+  "name": "@linkrouter/backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LinkRouter API: accounts, sync, profiles, catalogue, community and AI generation.",
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "migrate": "node dist/database/migrate-cli.js",
+    "seed": "node dist/database/seed-cli.js"
+  },
+  "dependencies": {
+    "@linkrouter/core": "*",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}
