@@ -228,8 +228,8 @@ struct RoutingStatusCard: View {
                 .buttonStyle(.plain)
             }
 
-            if !AppGroup.isAvailable {
-                Label("The Safari extension can't read your settings: this install has no App Group. See Settings › Safari Extension.", systemImage: "exclamationmark.triangle.fill")
+            if !SharedStorage.isConnected {
+                Label("The Safari extension can't read your settings on this install. See Settings › Safari Extension.", systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .foregroundStyle(LRTheme.warning)
             }

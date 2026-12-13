@@ -190,18 +190,47 @@ struct ExtensionGuideView: View {
                 Text("Tips")
             }
 
-            if !AppGroup.isAvailable {
-                Section {
-                    Label("This install has no App Group (\(AppGroup.identifier)), so the extension can't read your settings. Reinstall with a signing method that keeps App Groups.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(LRTheme.warning)
-                } header: {
-                    Text("Problem")
+            Section {
+                LabeledContent("Sharing With Extension", value: SharedStorage.channel.label)
+                    .foregroundStyle(SharedStorage.isConnected ? Color.primary : LRTheme.warning)
+                LabeledContent("Using", value: SharedStorage.detail)
+                LabeledContent("Groups in Signature", value: AppGroup.provisioned.isEmpty ? "None" : AppGroup.provisioned.joined(separator: ", "))
+                LabeledContent("Groups Tried", value: AppGroup.candidates.joined(separator: ", "))
+                LabeledContent("Bundle ID", value: Bundle.main.bundleIdentifier ?? "?")
+                if let heartbeat = model.heartbeat {
+                    LabeledContent("Extension Uses", value: heartbeat.appGroup)
                 }
+                if !SharedStorage.isConnected {
+                    Label("Neither an App Group nor the shared keychain works on this install, so the extension can't read your settings. Re-sign with a profile that includes an App Group.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(LRTheme.warning)
+                } else if SharedStorage.channel == .keychain {
+                    Label("No App Group in this signature, so settings are shared through the keychain instead. That works the same.", systemImage: "info.circle")
+                        .font(.footnote)
+                }
+                Button("Copy Diagnostics") {
+                    UIPasteboard.general.string = diagnostics
+                    StatusPillCenter.shared.flash("Copied")
+                }
+            } header: {
+                Text("Diagnostics")
             }
         }
         .navigationTitle("Safari Extension")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { model.refreshExtensionStatus() }
+    }
+
+    private var diagnostics: String {
+        [
+            "LinkRouter \(AppPreferences.appVersion)",
+            "Bundle ID: \(Bundle.main.bundleIdentifier ?? "?")",
+            "Channel: \(SharedStorage.channel.label) (\(SharedStorage.detail))",
+            "Groups in signature: \(AppGroup.provisioned.joined(separator: ", "))",
+            "Groups tried: \(AppGroup.candidates.joined(separator: ", "))",
+            "Keychain groups: \(SharedKeychain.groups.map { $0 ?? "default" }.joined(separator: ", "))",
+            "Extension: \(model.heartbeat.map { "\($0.appGroup), last seen \($0.lastSeen), config v\($0.configVersion)" } ?? "not seen")",
+            "Config version: \(model.configuration.version)",
+        ].joined(separator: "\n")
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

@@ -1,36 +1,52 @@
 import Foundation
 
-/// Reads and writes the shared configuration in the App Group.
+/// Reads and writes the shared configuration.
+///
+/// Channels (see AppGroup.swift): every working App Group container, plus the
+/// shared keychain item as a fallback for installs whose signature has no usable
+/// App Group. The app writes to every channel; readers take the copy with the
+/// highest `version`, so a mismatch between what the app and the extension can
+/// open still resolves.
 ///
 /// Safe updates:
-///   - Writes go to a temporary file and are atomically renamed into place, so a
-///     reader never sees half a file.
-///   - The previous good file is kept as `configuration.previous.json`; if the
-///     current file can't be parsed the reader uses it instead.
-///   - Access is wrapped in NSFileCoordinator because the app and the
-///     extension are different processes.
-///   - `version` goes up on every save. The extension compares it on each
-///     request instead of relying on notifications (suspended extensions
-///     aren't woken by file changes).
+///   - Files are written atomically (temporary file + rename) under NSFileCoordinator,
+///     so a reader never sees half a file.
+///   - The previous good file is kept as `configuration.previous.json`.
+///   - `version` goes up on every save. The extension compares it on each request
+///     instead of relying on notifications (suspended extensions aren't woken by
+///     file changes).
 final class ConfigurationStore {
     static let shared = ConfigurationStore()
 
     private let fileName = "configuration.json"
     private let backupName = "configuration.previous.json"
     private let heartbeatName = "extension-status.json"
+    private let keychainConfigAccount = "configuration"
+    private let keychainHeartbeatAccount = "extension-status"
 
-    var fileURL: URL { AppGroup.directory.appendingPathComponent(fileName) }
-    private var backupURL: URL { AppGroup.directory.appendingPathComponent(backupName) }
-    private var heartbeatURL: URL { AppGroup.directory.appendingPathComponent(heartbeatName) }
+    /// App Group folders, or the app's own folder when there's no App Group.
+    private var directories: [URL] {
+        let groups = AppGroup.working.map(\.directory)
+        return groups.isEmpty ? [AppGroup.localDirectory] : groups
+    }
 
     // MARK: Reading
 
     /// Raw JSON of the newest readable configuration, or nil if none exists yet.
     func readData() -> Data? {
-        for url in [fileURL, backupURL] {
-            if let data = coordinatedRead(url), Self.looksValid(data) { return data }
+        var best: (version: Int, data: Data)?
+        func consider(_ data: Data?) {
+            guard let data, let version = Self.version(of: data) else { return }
+            if best == nil || version > best!.version { best = (version, data) }
         }
-        return nil
+        for directory in directories {
+            consider(coordinatedRead(directory.appendingPathComponent(fileName)))
+        }
+        if best == nil {
+            for directory in directories { consider(coordinatedRead(directory.appendingPathComponent(backupName))) }
+        }
+        for data in SharedKeychain.readAll(account: keychainConfigAccount) { consider(data) }
+        return best?.data
     }
 
     func read() -> SharedConfiguration? {
@@ -38,39 +54,56 @@ final class ConfigurationStore {
         return try? JSON.decoder.decode(SharedConfiguration.self, from: data)
     }
 
-    private static func looksValid(_ data: Data) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return object["formatVersion"] != nil && object["profiles"] is [Any]
+    /// The configuration's version if the data looks like a valid configuration.
+    private static func version(of data: Data) -> Int? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["formatVersion"] != nil, object["profiles"] is [Any] else { return nil }
+        return (object["version"] as? NSNumber)?.intValue ?? 0
     }
 
     // MARK: Writing
 
-    /// Saves `configuration` with a version higher than anything on disk. Returns the saved copy.
+    /// Saves `configuration` with a version higher than anything stored. Returns the saved copy.
     @discardableResult
     func write(_ configuration: SharedConfiguration) throws -> SharedConfiguration {
         var next = configuration
-        let onDisk = read()?.version ?? 0
-        next.version = max(configuration.version, onDisk) + 1
+        let stored = readData().flatMap(Self.version(of:)) ?? 0
+        next.version = max(configuration.version, stored) + 1
         next.updatedAt = ISO8601DateFormatter().string(from: Date())
         let data = try JSON.encoder.encode(next)
 
+        var lastError: Error?
+        var wroteFile = false
+        for directory in directories {
+            do {
+                try coordinatedWrite(data, to: directory.appendingPathComponent(fileName), backup: directory.appendingPathComponent(backupName))
+                wroteFile = true
+            } catch {
+                lastError = error
+            }
+        }
+        SharedKeychain.write(data, account: keychainConfigAccount)
+        if !wroteFile, let lastError { throw lastError }
+        return next
+    }
+
+    private func coordinatedWrite(_ data: Data, to url: URL, backup: URL) throws {
         var coordinationError: NSError?
         var writeError: Error?
-        NSFileCoordinator().coordinate(writingItemAt: fileURL, options: .forReplacing, error: &coordinationError) { url in
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
             do {
                 let fm = FileManager.default
-                if fm.fileExists(atPath: url.path) {
-                    if fm.fileExists(atPath: self.backupURL.path) { try? fm.removeItem(at: self.backupURL) }
-                    try? fm.copyItem(at: url, to: self.backupURL)
+                if fm.fileExists(atPath: target.path) {
+                    if fm.fileExists(atPath: backup.path) { try? fm.removeItem(at: backup) }
+                    try? fm.copyItem(at: target, to: backup)
                 }
-                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                try data.write(to: target, options: [.atomic])
             } catch {
                 writeError = error
             }
         }
         if let coordinationError { throw coordinationError }
         if let writeError { throw writeError }
-        return next
     }
 
     private func coordinatedRead(_ url: URL) -> Data? {
@@ -86,12 +119,17 @@ final class ConfigurationStore {
     // MARK: Extension heartbeat
 
     func readHeartbeat() -> ExtensionHeartbeat? {
-        guard let data = coordinatedRead(heartbeatURL) else { return nil }
-        return try? JSON.decoder.decode(ExtensionHeartbeat.self, from: data)
+        var candidates: [Data] = directories.compactMap { coordinatedRead($0.appendingPathComponent(heartbeatName)) }
+        candidates += SharedKeychain.readAll(account: keychainHeartbeatAccount)
+        let beats = candidates.compactMap { try? JSON.decoder.decode(ExtensionHeartbeat.self, from: $0) }
+        return beats.max { ($0.lastSeenDate ?? .distantPast) < ($1.lastSeenDate ?? .distantPast) }
     }
 
     func writeHeartbeat(_ heartbeat: ExtensionHeartbeat) {
         guard let data = try? JSON.encoder.encode(heartbeat) else { return }
-        try? data.write(to: heartbeatURL, options: [.atomic])
+        for directory in AppGroup.working.map(\.directory) {
+            try? data.write(to: directory.appendingPathComponent(heartbeatName), options: [.atomic])
+        }
+        SharedKeychain.write(data, account: keychainHeartbeatAccount)
     }
 }

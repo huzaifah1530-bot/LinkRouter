@@ -77,8 +77,8 @@ final class ExtensionMessageRouter {
     /// Reads the App Group file and loads it into the engine. The engine skips
     /// the work when the version hasn't changed.
     private func loadConfiguration() -> [String: Any] {
-        guard AppGroup.isAvailable else {
-            return ["version": 0, "enabled": false, "domains": [], "error": "App Group \(AppGroup.identifier) isn't available to the extension"]
+        guard SharedStorage.isConnected else {
+            return ["version": 0, "enabled": false, "domains": [], "error": "The extension has no App Group or shared keychain (\(SharedStorage.detail))"] as [String: Any]
         }
         guard let data = store.readData() else {
             return ["version": 0, "enabled": false, "domains": [], "error": "Open LinkRouter once to set it up"]
@@ -99,7 +99,7 @@ final class ExtensionMessageRouter {
             lastSeen: ISO8601DateFormatter().string(from: Date()),
             configVersion: configVersion,
             coreVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0",
-            appGroup: AppGroup.identifier
+            appGroup: "\(SharedStorage.channel.label): \(SharedStorage.detail)"
         ))
     }
 }

@@ -42,8 +42,8 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
-      - name: Install XcodeGen and ldid
-        run: brew install xcodegen ldid
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
       - name: Generate Xcode project
         working-directory: ios
@@ -63,11 +63,11 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             clean build
 
-      # An unsigned build has no entitlements, so a re-signing tool wouldn't know the
-      # app and its Safari extension share an App Group. Fake-signing with ldid embeds
-      # the App Group entitlement in both binaries; the sideloading tool re-signs them
-      # with real certificates and keeps (or renames) the group.
-      - name: Embed entitlements (fake-sign)
+      # Ad-hoc sign with entitlements (extension first, then the app) so the .ipa
+      # declares its App Group. Sideloaders re-sign it anyway, but they read the
+      # requested entitlements from this signature. Same as the Hop workflow.
+      # At runtime AppGroup.swift finds whatever group the signer actually granted.
+      - name: Embed entitlements (ad-hoc sign)
         working-directory: ios
         run: |
           set -euo pipefail
@@ -77,10 +77,15 @@ jobs:
           test -d "$APPEX" || { echo "Safari extension wasn't embedded"; ls -la "$APP/PlugIns" || true; exit 1; }
           test -f "$APPEX/manifest.json" || { echo "manifest.json must be at the extension root"; ls -la "$APPEX"; exit 1; }
           test -f "$APPEX/linkrouter-core.js" || { echo "Routing engine missing from the extension"; exit 1; }
-          ldid -S"SafariExtension/SafariExtension.entitlements" "$APPEX/LinkRouterExtension"
-          ldid -S"LinkRouterApp/LinkRouter.entitlements" "$APP/LinkRouter"
-          echo "App entitlements:"; ldid -e "$APP/LinkRouter"
-          echo "Extension entitlements:"; ldid -e "$APPEX/LinkRouterExtension"
+          codesign --force --sign - --timestamp=none --generate-entitlement-der \
+            --entitlements SafariExtension/SafariExtension.entitlements "$APPEX"
+          codesign --force --sign - --timestamp=none --generate-entitlement-der \
+            --entitlements LinkRouterApp/LinkRouter.entitlements "$APP"
+          for b in "$APP" "$APPEX"; do
+            codesign -d --entitlements - --xml "$b" 2>/dev/null | grep -q "group.com.linkrouter.app" \
+              || { echo "App Group entitlement missing from $b"; exit 1; }
+          done
+          echo "Entitlements embedded in app and extension"
 
       - name: Package .ipa
         working-directory: ios
